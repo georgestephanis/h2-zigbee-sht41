@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% if page.title %}{{ page.title }} · {% endif %}{{ site.title }}</title>
+  <meta name="description" content="{{ page.description | default: site.description }}">
+  <link rel="stylesheet" href="{{ '/assets/style.css' | relative_url }}">
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="{{ '/' | relative_url }}"><span class="dot" aria-hidden="true"></span>{{ site.title }}</a>
+    <nav aria-label="Documentation">
+      {% for item in site.nav %}
+        <a href="{{ item.url | relative_url }}"{% if page.url == item.url %} aria-current="page"{% endif %}>{{ item.title }}</a>
+      {% endfor %}
+      <a href="{{ site.repo }}">GitHub ↗</a>
+    </nav>
+  </header>
+  <main>
+    {% if page.title %}<h1>{{ page.title }}</h1>{% endif %}
+    {% if page.lede %}<p class="lede">{{ page.lede }}</p>{% endif %}
+    {{ content }}
+  </main>
+  <footer>
+    <a href="{{ site.repo }}">{{ site.repo | remove: 'https://' }}</a>
+    · <a href="{{ site.repo }}/edit/main/docs/{{ page.path }}">Edit this page</a>
+  </footer>
+</body>
+</html>
