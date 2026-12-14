@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Flash the ESP32-H2 SuperMini with the Zigbee SHT41 router firmware, then open the serial log.
 #   ./flash.sh          write the built image, keeping the Zigbee pairing
 #   ./flash.sh --erase  erase the whole chip first (needed when the partition
