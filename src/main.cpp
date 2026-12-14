@@ -90,7 +90,29 @@ public:
 };
 
 RouterTempSensor zbSensor(ENDPOINT);
-ZigbeeColorDimmableLight zbLight(LIGHT_ENDPOINT);
+// The library always adds colour-temperature attributes to the colour cluster,
+// and ZHA offers a colour-temp mode whenever that attribute exists, whatever
+// color_capabilities says. Rebuild the cluster without them.
+class XyLight : public ZigbeeColorDimmableLight {
+public:
+  using ZigbeeColorDimmableLight::ZigbeeColorDimmableLight;
+  bool dropColorTemp() {
+    esp_zb_color_cluster_cfg_t cfg = {
+      .current_x = ESP_ZB_ZCL_COLOR_CONTROL_CURRENT_X_DEF_VALUE,
+      .current_y = ESP_ZB_ZCL_COLOR_CONTROL_CURRENT_Y_DEF_VALUE,
+      .color_mode = ZIGBEE_COLOR_MODE_CURRENT_X_Y,
+      .options = ESP_ZB_ZCL_COLOR_CONTROL_OPTIONS_DEFAULT_VALUE,
+      .enhanced_color_mode = ZIGBEE_COLOR_MODE_CURRENT_X_Y,
+      .color_capabilities = ZIGBEE_COLOR_CAPABILITY_X_Y,
+    };
+    esp_zb_attribute_list_t *cc = esp_zb_color_control_cluster_create(&cfg);
+    uint8_t zero = 0;  // hue/sat: the library's setLight() writes them
+    esp_zb_color_control_cluster_add_attr(cc, ESP_ZB_ZCL_ATTR_COLOR_CONTROL_CURRENT_HUE_ID, &zero);
+    esp_zb_color_control_cluster_add_attr(cc, ESP_ZB_ZCL_ATTR_COLOR_CONTROL_CURRENT_SATURATION_ID, &zero);
+    return esp_zb_cluster_list_update_color_control_cluster(_cluster_list, cc, ESP_ZB_ZCL_CLUSTER_SERVER_ROLE) == ESP_OK;
+  }
+};
+XyLight zbLight(LIGHT_ENDPOINT);
 static bool hasBattery = false;
 
 // ---------- SHT41 ----------
@@ -267,6 +289,7 @@ void setup() {
   // XY colour only: it covers every colour, whites included. (Colour
   // temperature wedged command replies on Zigbee SDK 2.x; it hasn't been
   // retested on 1.x, so it stays off.)
+  if (!zbLight.dropColorTemp()) Serial.println("Colour cluster rebuild failed");
   zbLight.setLightColorCapabilities(ZIGBEE_COLOR_CAPABILITY_X_Y);
   zbLight.onLightChangeRgb(onHaRgb);
   Zigbee.addEndpoint(&zbLight);
