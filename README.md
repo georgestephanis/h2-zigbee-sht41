@@ -1,63 +1,38 @@
 # h2-zigbee-sht41
 
 ESP32-H2 SuperMini + SHT41 as a **Zigbee router** (repeater) that also reports
-temperature, humidity and, when one is wired, the level of a backup LiPo.
+temperature, humidity and, when one is wired, the level of a backup LiPo. Its
+onboard RGB LED is a colour light that Home Assistant controls.
 
-It's built to run on wall power. Routers can't sleep, so the backup battery only
-covers outages; expect hours rather than days from a small cell.
+**Documentation: <https://georgestephanis.github.io/h2-zigbee-sht41/>**
+(source in [`docs/`](docs/)).
 
-## Wiring
+## Quick start
 
 | SHT41 | SuperMini |
 |-------|-----------|
 | VIN   | 3V3       |
-| GND   | GND (or GPIO14: the firmware still drives it LOW as a "soft ground") |
-| SCL   | GPIO13    |
-| SDA   | GPIO12    |
-
-The board has its own LiPo connector and charger ("BATT" LED). It has no usable
-battery-voltage sense, though: GPIO5 reacts to the battery but drifts between
-0.2 and 0.55 V on a full cell, so it looks like the charger's current-sense pin.
-To report battery level, add this divider:
-
-```
-LiPo+ ──470k──┬──470k── GND
-              │
-            GPIO4 ──100nF── GND
-```
-
-The divider draws about 4 µA. Without it (GPIO4 reads under 2.5 V at boot) the
-device announces itself as mains-only and no battery entity appears.
-
-## Build / flash
-
-Needs PlatformIO Core 6.2+ (the pioarduino platform refuses older Cores). If
-another tool pins an older PlatformIO, give this its own venv:
+| GND   | GND       |
+| SCL   | GPIO14    |
+| SDA   | GPIO13    |
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install "platformio>=6.2"
 .venv/bin/pio run -t upload
-.venv/bin/pio device monitor
 ```
 
-`./flash.sh` writes an already-built image (`.pio/build/*/firmware.factory.bin`)
-with esptool, without PlatformIO, then opens the serial log.
+Put ZHA in permit-join and power the board. The LED blinks blue while it
+joins and shows green for 2 s once it has. Hold BOOT for 3 s to leave the
+network.
 
-Test switches (add to `build_flags`):
+`platformio.ini` pins pioarduino **55.03.313** (Arduino core 3.3.13,
+esp-zigbee-lib 1.6.8). Don't move it to core 4.x yet; see
+[Toolchain notes](docs/toolchain.md). Boards that ran a 4.x build need a
+one-time [erase and re-pair](docs/firmware.md#upgrading-a-board-that-ran-a-core-4x-build).
 
-- `-D FORCE_BATTERY_TEST`: run the battery code path without a battery.
-- `-D ADC_SCAN`: log GPIO1–5 at boot and GPIO5 every second.
-- `-D VBAT_DIVIDER_CAL=2.03`: calibrate the divider (multimeter V ÷ reading on GPIO4).
+## More
 
-## Hardware notes
-
-- The SHT41 sits right on the board, and a router's radio never sleeps, so it
-  reads a few °C warm. Mount it a few cm away on wires for room temperature.
-- Remove the power LED if you like; the BATT LED is the charger's status light.
-
-## Use
-
-- Pair: put ZHA in permit-join, then power or reset the board.
-- Leave network / re-pair: hold BOOT for 3 s.
-- Temperature/humidity: at most every 10 s, at least every 5 min, or on a
-  0.1 °C / 1 %RH change. Battery: every 5 min.
+- [Hardware](docs/hardware.md): wiring, status LED, battery divider, mounting
+- [Firmware](docs/firmware.md): build, `flash.sh`, upgrading, test switches
+- [Home Assistant](docs/home-assistant.md): pairing, entities, the light, troubleshooting
+- [Toolchain notes](docs/toolchain.md): why core 3.3 is pinned

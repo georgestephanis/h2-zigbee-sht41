@@ -1,0 +1,15 @@
+title: h2-zigbee-sht41
+description: ESP32-H2 SuperMini + SHT41 Zigbee router with temperature, humidity, an RGB light and backup-battery reporting.
+baseurl: /h2-zigbee-sht41
+repo: https://github.com/georgestephanis/h2-zigbee-sht41
+nav:
+  - { title: Overview, url: / }
+  - { title: Hardware, url: /hardware.html }
+  - { title: Firmware, url: /firmware.html }
+  - { title: Home Assistant, url: /home-assistant.html }
+  - { title: Toolchain notes, url: /toolchain.html }
+defaults:
+  - scope: { path: "" }
+    values: { layout: default }
+plugins:
+  - jekyll-relative-links
