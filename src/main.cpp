@@ -6,12 +6,19 @@
 //
 // Wiring:
 //   SHT41 VIN -> 3V3
-//   SHT41 GND -> GND (GPIO14 is still driven LOW, so the old "soft ground"
-//                wiring to GPIO14 keeps working too)
-//   SHT41 SCL -> GPIO13
-//   SHT41 SDA -> GPIO12
+//   SHT41 GND -> GND
+//   SHT41 SCL -> GPIO14 (yellow)
+//   SHT41 SDA -> GPIO13 (green)
+//   Status LED: onboard WS2812 on GPIO8 (this one is GRB-swapped, see led())
 //   Battery: the board's own LiPo connector/charger; sense via LiPo+ -> 470k ->
 //            GPIO4 -> 470k -> GND, 100nF GPIO4 -> GND
+//
+// LED: blue blink = searching/joining, green 2 s = joined, orange = BOOT held,
+// red = factory reset. The rest of the time it's a Zigbee colour light
+// (endpoint 11, XY colour only) that Home Assistant controls; it starts off
+// after power-up.
+//
+// Toolchain: pinned to Arduino core 3.3.13 / Zigbee SDK 1.6.8 (see README).
 //
 // Battery: checked at boot. If GPIO4 reads a plausible LiPo voltage, a battery
 // (Power Configuration) cluster is added and reported; otherwise the device says
@@ -27,10 +34,11 @@
 #include <Arduino.h>
 #include <Wire.h>
 #include "Zigbee.h"
+#include "zcl/esp_zigbee_zcl_power_config.h"
 
-static constexpr uint8_t PIN_SENSOR_GND = 14;
-static constexpr uint8_t PIN_SCL = 13;
-static constexpr uint8_t PIN_SDA = 12;
+static constexpr uint8_t PIN_SCL = 14;
+static constexpr uint8_t PIN_SDA = 13;
+static constexpr uint8_t PIN_LED = 8;  // onboard WS2812, marked "8"
 static constexpr uint8_t PIN_BOOT = BOOT_PIN;  // GPIO9 on ESP32-H2
 // Battery sense: external 470k/470k divider from LiPo+ to GPIO4.
 // (GPIO5 on this board reacts to the battery but drifts 0.2-0.55 V on a full cell,
@@ -47,6 +55,7 @@ static constexpr uint8_t SHT4X_MEASURE_HIGH = 0xFD;
 static constexpr uint8_t SHT4X_SOFT_RESET = 0x94;
 
 static constexpr uint8_t ENDPOINT = 10;
+static constexpr uint8_t LIGHT_ENDPOINT = 11;
 static constexpr uint32_t SAMPLE_INTERVAL_MS = 10000;
 static constexpr uint32_t BATTERY_INTERVAL_MS = 300000;  // 5 min
 
@@ -55,34 +64,33 @@ static constexpr uint8_t POWER_SOURCE_MAINS_WITH_BATTERY = 0x81;
 
 static constexpr uint8_t POWER_SOURCE_MAINS = 0x01;
 
-// The library's setPowerSource() fails on this core (Basic.PowerSource already
-// exists, so adding it errors) and bails before adding the battery cluster. It
-// also only knows mains *or* battery. This subclass does both properly.
-// Call before Zigbee.addEndpoint().
+// The library's setPowerSource() only knows mains *or* battery. This device is
+// mains-powered with an optional backup cell, which ZCL spells 0x81, and it still
+// needs the Power Configuration cluster for the battery level. Call before
+// Zigbee.addEndpoint().
 class RouterTempSensor : public ZigbeeTempSensor {
 public:
   using ZigbeeTempSensor::ZigbeeTempSensor;
 
   bool configurePower(bool battery, uint8_t percent, uint8_t decivolts) {
-    _power_source_raw = battery ? POWER_SOURCE_MAINS_WITH_BATTERY : POWER_SOURCE_MAINS;
-    bool ok = addOrSetEpClusterAttr(EZB_ZCL_CLUSTER_ID_BASIC, EZB_ZCL_CLUSTER_SERVER, EZB_ZCL_ATTR_BASIC_POWER_SOURCE_ID, &_power_source_raw,
-                                    ezb_zcl_basic_cluster_desc_add_attr);
-    if (!battery) return ok;
+    uint8_t source = battery ? POWER_SOURCE_MAINS_WITH_BATTERY : POWER_SOURCE_MAINS;
+    esp_zb_attribute_list_t *basic = esp_zb_cluster_list_get_cluster(_cluster_list, ESP_ZB_ZCL_CLUSTER_ID_BASIC, ESP_ZB_ZCL_CLUSTER_SERVER_ROLE);
+    if (!basic || esp_zb_cluster_update_attr(basic, ESP_ZB_ZCL_ATTR_BASIC_POWER_SOURCE_ID, &source) != ESP_OK) return false;
+    _power_source = (zb_power_source_t)source;
+    if (!battery) return true;
 
-    _battery_percentage = (percent > 100 ? 100 : percent) * 2;  // ZCL unit is 0.5 %
-    _battery_voltage = decivolts;
-    ezb_zcl_cluster_desc_t pc = ezb_zcl_power_config_create_cluster_desc(&_power_config_cfg, EZB_ZCL_CLUSTER_SERVER);
-    ezb_err_t ret = ezb_zcl_power_config_cluster_desc_add_attr(pc, EZB_ZCL_ATTR_POWER_CONFIG_BATTERY_PERCENTAGE_REMAINING_ID, &_battery_percentage);
-    if (ret == EZB_ERR_NONE) ret = ezb_zcl_power_config_cluster_desc_add_attr(pc, EZB_ZCL_ATTR_POWER_CONFIG_BATTERY_VOLTAGE_ID, &_battery_voltage);
-    if (ret == EZB_ERR_NONE) ret = ezb_af_endpoint_add_cluster_desc(_ep_desc, pc);
-    return ok && ret == EZB_ERR_NONE;
+    // The stack copies attribute values when they're added, so locals are fine.
+    uint8_t pct = (percent > 100 ? 100 : percent) * 2;  // ZCL unit is 0.5 %
+    esp_zb_attribute_list_t *pc = esp_zb_zcl_attr_list_create(ESP_ZB_ZCL_CLUSTER_ID_POWER_CONFIG);
+    esp_err_t ret = esp_zb_power_config_cluster_add_attr(pc, ESP_ZB_ZCL_ATTR_POWER_CONFIG_BATTERY_PERCENTAGE_REMAINING_ID, &pct);
+    if (ret == ESP_OK) ret = esp_zb_power_config_cluster_add_attr(pc, ESP_ZB_ZCL_ATTR_POWER_CONFIG_BATTERY_VOLTAGE_ID, &decivolts);
+    if (ret == ESP_OK) ret = esp_zb_cluster_list_add_power_config_cluster(_cluster_list, pc, ESP_ZB_ZCL_CLUSTER_SERVER_ROLE);
+    return ret == ESP_OK;
   }
-
-private:
-  uint8_t _power_source_raw = POWER_SOURCE_MAINS;
 };
 
 RouterTempSensor zbSensor(ENDPOINT);
+ZigbeeColorDimmableLight zbLight(LIGHT_ENDPOINT);
 static bool hasBattery = false;
 
 // ---------- SHT41 ----------
@@ -147,18 +155,53 @@ static void updateBattery(bool report) {
   if (report) zbSensor.reportBatteryPercentage();
 }
 
+// ---------- Status LED ----------
+
+// This board's LED takes red and green swapped relative to rgbLedWrite(),
+// so swap them back here. Keep it dim: it's a wall-mounted sensor.
+static void led(uint8_t r, uint8_t g, uint8_t b) { rgbLedWrite(PIN_LED, g, r, b); }
+static void ledOff() { led(0, 0, 0); }
+
+// Called from the join and main loops: blink blue while not on a network.
+static void ledJoiningTick() {
+  led(0, 0, (millis() / 400) % 2 ? 24 : 0);
+}
+
+// ---------- Home Assistant light ----------
+
+// Zigbee callbacks run on the stack's task, so they only record what HA asked
+// for; loop() paints it, which keeps the status colours from racing it.
+static volatile uint8_t haR = 0, haG = 0, haB = 0;  // already scaled by level, 0 = off
+static volatile bool haDirty = true;
+
+static void onHaRgb(bool state, uint8_t r, uint8_t g, uint8_t b, uint8_t level) {
+  uint16_t lv = state ? level : 0;
+  haR = (uint8_t)(r * lv / 255);
+  haG = (uint8_t)(g * lv / 255);
+  haB = (uint8_t)(b * lv / 255);
+  haDirty = true;
+}
+
+static void ledShowHa() {
+  haDirty = false;
+  led(haR, haG, haB);
+}
+
 // ---------- Factory reset ----------
 
 static void checkFactoryReset() {
   if (digitalRead(PIN_BOOT) != LOW) return;
   uint32_t start = millis();
+  led(32, 12, 0);  // orange: BOOT held
   while (digitalRead(PIN_BOOT) == LOW) {
     delay(50);
     if (millis() - start > 3000) {
       Serial.println("Factory resetting Zigbee...");
+      led(48, 0, 0);
       Zigbee.factoryReset();
     }
   }
+  ledShowHa();
 }
 
 // ---------- Arduino ----------
@@ -168,12 +211,11 @@ void setup() {
   // Give a USB serial monitor a moment to attach so the boot log isn't lost.
   while (!Serial && millis() < 3000) delay(10);
 
-  pinMode(PIN_SENSOR_GND, OUTPUT);
-  digitalWrite(PIN_SENSOR_GND, LOW);
   delay(5);  // SHT4x power-up time is ~1 ms
 
   pinMode(PIN_BOOT, INPUT_PULLUP);
   pinMode(PIN_VBAT, INPUT);
+  ledOff();
 
   Wire.begin(PIN_SDA, PIN_SCL, 100000);
   Wire.beginTransmission(SHT4X_ADDR);
@@ -211,13 +253,6 @@ void setup() {
 #endif
   Serial.printf("Battery sense: probe %lu mV, %.2f V -> %s\n", (unsigned long)probe, vbat, hasBattery ? "battery present" : "no battery");
 
-  // Must come before any endpoint configuration.
-  if (!Zigbee.role(ZIGBEE_ROUTER)) {
-    Serial.println("Zigbee.role() failed, rebooting");
-    delay(1000);
-    ESP.restart();
-  }
-
   zbSensor.setManufacturerAndModel("DIY", "H2-SHT41-Router");
   zbSensor.setMinMaxValue(-40, 125);
   zbSensor.setTolerance(0.2);
@@ -228,8 +263,16 @@ void setup() {
   }
   Zigbee.addEndpoint(&zbSensor);
 
+  zbLight.setManufacturerAndModel("DIY", "H2-SHT41-Router");
+  // XY colour only: it covers every colour, whites included. (Colour
+  // temperature wedged command replies on Zigbee SDK 2.x; it hasn't been
+  // retested on 1.x, so it stays off.)
+  zbLight.setLightColorCapabilities(ZIGBEE_COLOR_CAPABILITY_X_Y);
+  zbLight.onLightChangeRgb(onHaRgb);
+  Zigbee.addEndpoint(&zbLight);
+
   Serial.println("Starting Zigbee...");
-  if (!Zigbee.begin()) {
+  if (!Zigbee.begin(ZIGBEE_ROUTER)) {
     Serial.println("Zigbee failed to start, rebooting");
     delay(1000);
     ESP.restart();
@@ -237,10 +280,12 @@ void setup() {
   Serial.print("Joining network");
   while (!Zigbee.connected()) {
     checkFactoryReset();
+    ledJoiningTick();
     Serial.print(".");
     delay(200);
   }
   Serial.println(" joined.");
+  led(0, 32, 0);  // green for 2 s, then loop() hands the LED to HA
 
   // Report at least every 5 min, at most every 10 s, or on a 0.1 C / 1 %RH change.
   zbSensor.setReporting(10, 300, 0.1);
@@ -251,8 +296,26 @@ void loop() {
   static uint32_t lastSample = 0;
   static uint32_t lastBattery = 0;
   static bool first = true;
+  static uint32_t joinedAt = millis();
+  static bool greenOn = true;
+  static bool wasConnected = true;
 
   checkFactoryReset();
+
+  bool connected = Zigbee.connected();
+  if (!connected) {
+    ledJoiningTick();
+  } else if (!wasConnected) {
+    ledShowHa();  // rejoined after a dropout
+  } else if (greenOn) {
+    if (millis() - joinedAt >= 2000) {
+      greenOn = false;
+      ledShowHa();
+    }
+  } else if (haDirty) {
+    ledShowHa();
+  }
+  wasConnected = connected;
 
 #ifdef ADC_SCAN
   static uint32_t lastScan = 0;
