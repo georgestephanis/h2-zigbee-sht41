@@ -36,3 +36,7 @@ one-time [erase and re-pair](docs/firmware.md#upgrading-a-board-that-ran-a-core-
 - [Firmware](docs/firmware.md): build, `flash.sh`, upgrading, test switches
 - [Home Assistant](docs/home-assistant.md): pairing, entities, the light, troubleshooting
 - [Toolchain notes](docs/toolchain.md): why core 3.3 is pinned
+
+## License
+
+[GPL-3.0-or-later](LICENSE): firmware, scripts and documentation.

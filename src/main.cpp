@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 // ESP32-H2 SuperMini + SHT41 -> Zigbee router (repeater) with temperature/humidity
 // and optional backup-battery level reporting.
 //
