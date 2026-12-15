@@ -229,6 +229,17 @@ static void checkFactoryReset() {
 
 // ---------- Arduino ----------
 
+static void sampleSht() {
+  float t, h;
+  if (sht4xRead(t, h)) {
+    Serial.printf("T=%.2f C  RH=%.1f %%\n", t, h);
+    zbSensor.setTemperature(t);
+    zbSensor.setHumidity(h);
+  } else {
+    Serial.println("SHT41 read failed");
+  }
+}
+
 void setup() {
   Serial.begin(115200);
   // Give a USB serial monitor a moment to attach so the boot log isn't lost.
@@ -301,6 +312,9 @@ void setup() {
     delay(1000);
     ESP.restart();
   }
+  // The attributes start at 0 (32 F / 0 %), and ZHA reads them while it
+  // interviews a newly joined device. Fill them in before that can happen.
+  sampleSht();
   Serial.print("Joining network");
   while (!Zigbee.connected()) {
     checkFactoryReset();
@@ -351,14 +365,7 @@ void loop() {
 
   if (first || millis() - lastSample >= SAMPLE_INTERVAL_MS) {
     lastSample = millis();
-    float t, h;
-    if (sht4xRead(t, h)) {
-      Serial.printf("T=%.2f C  RH=%.1f %%\n", t, h);
-      zbSensor.setTemperature(t);
-      zbSensor.setHumidity(h);
-    } else {
-      Serial.println("SHT41 read failed");
-    }
+    sampleSht();
   }
 
   if (hasBattery && (first || millis() - lastBattery >= BATTERY_INTERVAL_MS)) {
