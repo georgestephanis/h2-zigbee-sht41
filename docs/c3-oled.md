@@ -20,6 +20,13 @@ Connect the SHT41 (0x44) to the same two pins, plus 3V3 and GND.
 The screen shows the temperature in °F, with relative humidity below it. It
 shows `--` until the SHT41 answers.
 
+## Heat
+
+The board warms up, and a warm board reads high. To keep it cool, it runs at
+80 MHz, keeps Wi-Fi in light power-save at 8.5 dB, reads the sensor every
+3 minutes and redraws the screen every minute. Put the SHT41 on a few
+centimetres of wire, away from the board, rather than right against it.
+
 ## Build and flash
 
 Put a `secrets.yaml` next to the config. It's gitignored, so never commit it.
