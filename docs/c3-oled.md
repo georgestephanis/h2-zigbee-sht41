@@ -15,7 +15,16 @@ to Home Assistant over the ESPHome API.
 - Sensirion SHT41 breakout
 
 The OLED is wired on the board to I²C **SDA GPIO5 / SCL GPIO6** (0x3C).
-Connect the SHT41 (0x44) to the same two pins, plus 3V3 and GND.
+Connect the SHT41 (0x44) to the same two pins, plus 3V3 and GND. The board
+already has pull-ups on 5/6. If the bus gives errors, remove the ones on the
+SHT41 breakout. GPIO8 is the blue LED (active low) and GPIO9 is BOOT, so
+don't use either for the sensor.
+
+Solder the sensor with the board unpowered. ESPHome checks for the SHT41 once
+at boot and doesn't try again. If it was missing, restart the board.
+
+Board reference: [ESP32-C3 0.42" OLED](https://emalliab.wordpress.com/2025/02/12/esp32-c3-0-42-oled/)
+(pinout, schematic notes and quirks).
 
 The screen shows the temperature in °F, with relative humidity below it. It
 shows `--` until the SHT41 answers.
