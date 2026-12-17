@@ -3,3 +3,7 @@
 *.bin
 conversation-log.jsonl
 .DS_Store
+
+# ESPHome build output and credentials
+esphome/.esphome/
+esphome/secrets.yaml

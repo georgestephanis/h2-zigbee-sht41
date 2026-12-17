@@ -7,6 +7,7 @@ nav:
   - { title: Hardware, url: /hardware.html }
   - { title: Firmware, url: /firmware.html }
   - { title: Home Assistant, url: /home-assistant.html }
+  - { title: C3 OLED variant, url: /c3-oled.html }
   - { title: Toolchain notes, url: /toolchain.html }
 defaults:
   - scope: { path: "" }
