@@ -33,7 +33,7 @@ shows `--` until the SHT41 answers.
 
 The board warms up, and a warm board reads high. To keep it cool, it runs at
 80 MHz, keeps Wi-Fi in light power-save at 8.5 dB, reads the sensor every
-3 minutes and redraws the screen every minute. Put the SHT41 on a few
+3 minutes and redraws the screen only when a new reading arrives. Put the SHT41 on a few
 centimetres of wire, away from the board, rather than right against it.
 
 ## Build and flash

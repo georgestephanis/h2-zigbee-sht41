@@ -19,6 +19,10 @@ esphome:
   name: ${name}
   friendly_name: ${friendly_name}
   min_version: 2026.4.0
+  on_boot:
+    priority: -100
+    then:
+      - component.update: oled   # first draw ("--" until the SHT41 answers)
 
 esp32:
   board: esp32-c3-devkitm-1
@@ -64,6 +68,8 @@ sensor:
     humidity:
       id: hum
       name: Humidity
+      on_value:   # published right after temperature: redraw once per reading
+        - component.update: oled
     update_interval: 180s
   - platform: wifi_signal
     name: Wi-Fi signal
@@ -82,9 +88,10 @@ font:
 
 display:
   - platform: ssd1306_i2c
+    id: oled
     model: "SSD1306 72x40"
     address: 0x3C
-    update_interval: 60s
+    update_interval: never
     lambda: |-
       if (id(temp).has_state())
         it.printf(36, 0, id(big), TextAlign::TOP_CENTER, "%.1f°F", id(temp).state * 1.8f + 32);
