@@ -1,0 +1,88 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# C3 variant: ABrobot ESP32-C3 with the built-in 0.42" OLED (SSD1306, 72x40)
+# and an SHT41. The C3 has no 802.15.4 radio, so instead of Zigbee this joins
+# Wi-Fi and talks to Home Assistant over the ESPHome API.
+#
+# Wiring: the OLED is on I2C SDA GPIO5 / SCL GPIO6 (0x3C) on the board itself.
+# Put the SHT41 (0x44) on the same two pins, plus 3V3 and GND.
+#
+# Secrets (secrets.yaml next to this file, never committed):
+#   iot_wifi_ssid, iot_wifi_password,
+#   c3_oled_api_key, c3_oled_ota_password, c3_oled_ap_password
+
+substitutions:
+  name: c3-oled-climate
+  friendly_name: C3 Climate
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+  min_version: 2026.4.0
+
+esp32:
+  board: esp32-c3-devkitm-1
+  variant: esp32c3
+  flash_size: 4MB
+  framework:
+    type: esp-idf
+
+logger:
+
+api:
+  encryption:
+    key: !secret c3_oled_api_key
+
+ota:
+  - platform: esphome
+    password: !secret c3_oled_ota_password
+
+wifi:
+  ssid: !secret iot_wifi_ssid
+  password: !secret iot_wifi_password
+  ap:
+    ssid: "C3 Climate Setup"
+    password: !secret c3_oled_ap_password
+
+captive_portal:
+
+i2c:
+  sda: GPIO5
+  scl: GPIO6
+
+sensor:
+  - platform: sht4x
+    temperature:
+      id: temp
+      name: Temperature
+    humidity:
+      id: hum
+      name: Humidity
+    update_interval: 60s
+  - platform: wifi_signal
+    name: Wi-Fi signal
+    update_interval: 300s
+    entity_category: diagnostic
+
+font:
+  - file: "gfonts://Roboto Condensed@700"
+    id: big
+    size: 20
+    glyphs: "0123456789.-°F "
+  - file: "gfonts://Roboto Condensed"
+    id: small
+    size: 13
+    glyphs: "0123456789.-% RH"
+
+display:
+  - platform: ssd1306_i2c
+    model: "SSD1306 72x40"
+    address: 0x3C
+    update_interval: 5s
+    lambda: |-
+      if (id(temp).has_state())
+        it.printf(36, 0, id(big), TextAlign::TOP_CENTER, "%.1f°F", id(temp).state * 1.8f + 32);
+      else
+        it.print(36, 0, id(big), TextAlign::TOP_CENTER, "--");
+      if (id(hum).has_state())
+        it.printf(36, 40, id(small), TextAlign::BOTTOM_CENTER, "%.0f%% RH", id(hum).state);

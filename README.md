@@ -35,6 +35,7 @@ one-time [erase and re-pair](docs/firmware.md#upgrading-a-board-that-ran-a-core-
 - [Hardware](docs/hardware.md): wiring, status LED, battery divider, mounting
 - [Firmware](docs/firmware.md): build, `flash.sh`, upgrading, test switches
 - [Home Assistant](docs/home-assistant.md): pairing, entities, the light, troubleshooting
+- [C3 OLED variant](docs/c3-oled.md): ESP32-C3 + 0.42″ OLED over Wi-Fi (ESPHome)
 - [Toolchain notes](docs/toolchain.md): why core 3.3 is pinned
 
 ## License
